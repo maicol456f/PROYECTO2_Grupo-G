@@ -1,0 +1,7 @@
+# El sistema NO tiene dependencias en tiempo de ejecución (solo biblioteca estándar de Python).
+# Opcional – solo para comparaciones cruzadas en tests/ y bench:
+cryptography>=41
+# Opcional – solo para regenerar figuras e informe PDF (scripts/):
+reportlab
+matplotlib
+pillow

@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.key
+*.enc
+.venv/
+bob.pub
+salida*.md
