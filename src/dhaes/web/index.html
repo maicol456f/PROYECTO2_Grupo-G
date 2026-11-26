@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DH + AES-256-GCM</title>
+<style>
+:root{
+  --bg:#f4f6f9; --panel:#ffffff; --ink:#18212f; --muted:#5d6b80; --line:#dde3ec;
+  --accent:#1f6feb; --accent-ink:#fff; --ok:#12805c; --okbg:#e3f5ee; --bad:#c62f3b; --badbg:#fde8ea;
+  --warn:#9a6700; --warnbg:#fff4d6; --alice:#7048e8; --bob:#0b7a75; --code:#0f1722; --codeink:#d6e2f2;
+  --r:10px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d1420; --panel:#151e2d; --ink:#e6edf7; --muted:#93a3ba; --line:#263349;
+    --accent:#4c8dff; --accent-ink:#06101f; --ok:#4cd5a1; --okbg:#10332a; --bad:#ff7b86; --badbg:#3a1a20;
+    --warn:#f0c14b; --warnbg:#35290c; --alice:#a58bff; --bob:#4fd1c5; --code:#0a0f18; --codeink:#cfe0f5;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d1420; --panel:#151e2d; --ink:#e6edf7; --muted:#93a3ba; --line:#263349;
+  --accent:#4c8dff; --accent-ink:#06101f; --ok:#4cd5a1; --okbg:#10332a; --bad:#ff7b86; --badbg:#3a1a20;
+  --warn:#f0c14b; --warnbg:#35290c; --alice:#a58bff; --bob:#4fd1c5; --code:#0a0f18; --codeink:#cfe0f5;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:18px 16px 0;max-width:1100px;margin:0 auto;display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+h1{font-size:20px;margin:0}
+.sub{color:var(--muted);font-size:13px;margin-top:2px}
+#theme{background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:6px 10px;cursor:pointer}
+nav{max-width:1100px;margin:14px auto 0;padding:0 16px;display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+nav button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 12px;color:var(--muted);font:inherit;cursor:pointer;font-weight:600}
+nav button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+main{max-width:1100px;margin:0 auto;padding:18px 16px 60px}
+section{display:none}section.on{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 4px}
+.hint{color:var(--muted);font-size:13px;margin:0 0 12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:600}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;width:100%;min-height:96px}
+.btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:9px 14px;font:inherit;font-weight:700;cursor:pointer}
+.btn.ghost{background:none;color:var(--accent);border:1px solid var(--accent)}
+.btn.danger{background:var(--bad);color:#fff}
+.btn:disabled{opacity:.5;cursor:wait}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
+.badge{display:inline-block;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:700}
+.badge.ok{background:var(--okbg);color:var(--ok)}.badge.bad{background:var(--badbg);color:var(--bad)}.badge.warn{background:var(--warnbg);color:var(--warn)}
+.alert{border-radius:8px;padding:10px 12px;margin-top:10px;font-size:14px}
+.alert.warn{background:var(--warnbg);color:var(--warn)}.alert.bad{background:var(--badbg);color:var(--bad)}.alert.ok{background:var(--okbg);color:var(--ok)}
+/* handshake timeline */
+.tl{display:grid;gap:10px;margin-top:14px}
+.step{display:grid;grid-template-columns:90px 1fr;gap:12px;animation:in .35s ease both}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.who{font-weight:800;font-size:12px;letter-spacing:.04em;padding-top:12px;text-align:right}
+.who.alice{color:var(--alice)}.who.bob{color:var(--bob)}.who.both{color:var(--muted)}
+.bubble{border:1px solid var(--line);border-left:4px solid var(--muted);border-radius:8px;padding:10px 12px;background:var(--panel)}
+.bubble.alice{border-left-color:var(--alice)}.bubble.bob{border-left-color:var(--bob)}
+.bubble.fail{border-left-color:var(--bad);background:var(--badbg)}
+.bubble h3{margin:0 0 6px;font-size:14px;display:flex;justify-content:space-between;gap:8px}
+.bubble h3 small{color:var(--muted);font-weight:500}
+.kv{display:grid;grid-template-columns:minmax(120px,190px) 1fr;gap:3px 10px;font-size:13px}
+.kv span:nth-child(odd){color:var(--muted)}
+.note{margin-top:6px;color:var(--muted);font-size:13px}
+/* chat */
+.chat{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:760px){.chat{grid-template-columns:1fr}.step{grid-template-columns:1fr}.who{text-align:left;padding:0}}
+.pane h3{margin:0 0 8px;font-size:15px}.pane.alice h3{color:var(--alice)}.pane.bob h3{color:var(--bob)}
+.log{height:230px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px;font-size:14px}
+.msg{margin:4px 0;padding:6px 9px;border-radius:8px;background:var(--panel);border:1px solid var(--line);max-width:92%}
+.msg.mine{margin-left:auto;background:var(--okbg)}
+.wire{background:var(--code);color:var(--codeink);border-radius:8px;padding:10px 12px;margin-top:10px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
+.wire b{font-weight:600}.c-h{color:#ffb86b}.c-c{color:#7ee0a1}.c-t{color:#ff8fa3}
+.legend{font-size:12px;color:var(--muted);margin-top:6px}
+pre.out{background:var(--code);color:var(--codeink);border-radius:8px;padding:12px;overflow:auto;max-height:420px;font-size:12px;line-height:1.5;margin:10px 0 0;white-space:pre-wrap;word-break:break-word}
+pre.out .g{color:#7ee0a1}pre.out .r{color:#ff8fa3}pre.out .y{color:#f0c14b}pre.out .d{color:#8a9bb3}
+.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.atk{display:flex;flex-direction:column;gap:8px}.atk p{margin:0;color:var(--muted);font-size:13px;flex:1}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.step{animation:none}.spin{animation-duration:2s}}
+footer{max-width:1100px;margin:0 auto;padding:0 16px 30px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🔐 Diffie-Hellman + AES-256-GCM</h1>
+    <div class="sub">ELC107 · Proyecto 2 · Tema 2 — todo implementado desde cero, ejecutándose en tu equipo (127.0.0.1)</div>
+  </div>
+  <button id="theme" title="Cambiar tema claro/oscuro">☾ / ☀</button>
+</header>
+<nav role="tablist" id="tabs">
+  <button role="tab" data-t="hs" aria-selected="true">1 · Handshake DH</button>
+  <button role="tab" data-t="chan" aria-selected="false">2 · Canal seguro</button>
+  <button role="tab" data-t="file" aria-selected="false">3 · Archivos</button>
+  <button role="tab" data-t="atk" aria-selected="false">4 · Ataques en vivo</button>
+  <button role="tab" data-t="math" aria-selected="false">5 · Primos y aritmética</button>
+  <button role="tab" data-t="ver" aria-selected="false">6 · Verificación y rendimiento</button>
+</nav>
+<main>
+
+<!-- ============ 1. HANDSHAKE ============ -->
+<section id="hs" class="on">
+  <div class="card">
+    <h2>Acuerdo de clave Diffie-Hellman paso a paso</h2>
+    <p class="hint">Alice y Bob acuerdan un secreto por un canal inseguro. Del secreto se derivan con HKDF las claves AES-256 y se confirma con HMAC.</p>
+    <div class="row">
+      <label>Grupo DH
+        <select id="hs-group"><option value="14">MODP-2048 (RFC 3526)</option><option value="15">MODP-3072 (RFC 3526)</option></select>
+      </label>
+      <label>PSK de Alice (opcional)<input id="hs-pa" placeholder="vacío = sin autenticar"></label>
+      <label>PSK de Bob (opcional)<input id="hs-pb" placeholder="vacío = sin autenticar"></label>
+      <button class="btn" id="hs-go">Ejecutar handshake</button>
+    </div>
+    <p class="hint" style="margin-top:10px">Prueba: PSK igual en ambos → canal autenticado. PSK distintos → el <i>Finished</i> falla (MITM detectado). Ambos vacíos → funciona, pero sin autenticación contra un atacante activo.</p>
+    <div id="hs-out"></div>
+  </div>
+</section>
+
+<!-- ============ 2. CANAL ============ -->
+<section id="chan">
+  <div class="card">
+    <h2>Canal cifrado y autenticado (AES-256-GCM)</h2>
+    <p class="hint">Requiere haber ejecutado el handshake. Cada registro lleva cabecera (versión, dirección, nº de secuencia), texto cifrado y etiqueta de 16 bytes. El nonce es <i>IV ⊕ secuencia</i>: nunca se repite.</p>
+    <div id="chan-state"><span class="badge warn">Sin sesión: ejecuta el handshake en la pestaña 1</span></div>
+    <div class="chat" style="margin-top:12px">
+      <div class="pane alice"><h3>Alice (cliente)</h3><div class="log" id="log-alice"></div>
+        <div class="row"><input id="in-alice" style="flex:1" placeholder="Mensaje de Alice…"><button class="btn" id="send-alice">Enviar</button></div></div>
+      <div class="pane bob"><h3>Bob (servidor)</h3><div class="log" id="log-bob"></div>
+        <div class="row"><input id="in-bob" style="flex:1" placeholder="Mensaje de Bob…"><button class="btn" id="send-bob">Enviar</button></div></div>
+    </div>
+    <div id="wire"></div>
+  </div>
+  <div class="card">
+    <h2>Atacante sobre el último registro</h2>
+    <p class="hint">Mallory intercepta el último registro enviado e intenta engañar al receptor. El canal debe rechazarlo.</p>
+    <div class="row">
+      <button class="btn danger" data-inj="tamper">Alterar 1 bit</button>
+      <button class="btn danger" data-inj="replay">Repetir registro (replay)</button>
+      <button class="btn danger" data-inj="reflect">Reflejar al emisor</button>
+    </div>
+    <div id="inj-out"></div>
+  </div>
+</section>
+
+<!-- ============ 3. ARCHIVOS ============ -->
+<section id="file">
+  <div class="card">
+    <h2>1) Generar par de claves DH del destinatario</h2>
+    <p class="hint">Cifrado híbrido: DH efímero-estático + AES-256-GCM. La clave privada nunca se guarda en el servidor; descárgala y protégela.</p>
+    <div class="row">
+      <label>Grupo<select id="kg-group"><option value="14">MODP-2048</option><option value="15">MODP-3072</option></select></label>
+      <button class="btn" id="kg-go">Generar claves</button>
+    </div>
+    <div class="chat" style="margin-top:10px">
+      <label>Clave pública (.pub)<textarea id="kg-pub" readonly></textarea></label>
+      <label>Clave privada (.key) — ¡secreta!<textarea id="kg-key" readonly></textarea></label>
+    </div>
+    <div class="row" style="margin-top:8px"><button class="btn ghost" id="kg-dl-pub">Descargar .pub</button><button class="btn ghost" id="kg-dl-key">Descargar .key</button></div>
+  </div>
+  <div class="chat">
+    <div class="card"><h2>2) Cifrar archivo</h2>
+      <p class="hint">Máx. 1 MiB (el AES-GCM está en Python puro, ~400 KB/s).</p>
+      <label>Archivo<input type="file" id="en-file"></label>
+      <label style="margin-top:8px">Clave pública del destinatario<textarea id="en-pub" placeholder="Pega el .pub o cárgalo abajo"></textarea></label>
+      <div class="row" style="margin-top:8px"><label>Cargar .pub<input type="file" id="en-pubfile"></label><button class="btn" id="en-go">Cifrar y descargar</button></div>
+      <div id="en-out"></div></div>
+    <div class="card"><h2>3) Descifrar archivo</h2>
+      <p class="hint">Marca la casilla para alterar 1 bit y comprobar que la etiqueta GCM lo detecta.</p>
+      <label>Archivo cifrado (.enc)<input type="file" id="de-file"></label>
+      <label style="margin-top:8px">Clave privada<textarea id="de-key" placeholder="Pega el .key o cárgalo abajo"></textarea></label>
+      <div class="row" style="margin-top:8px"><label>Cargar .key<input type="file" id="de-keyfile"></label>
+        <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="de-tamper"> alterar 1 bit</label>
+        <button class="btn" id="de-go">Descifrar y descargar</button></div>
+      <div id="de-out"></div></div>
+  </div>
+</section>
+
+<!-- ============ 4. ATAQUES ============ -->
+<section id="atk">
+  <div class="card"><h2>Ataques en vivo (para la defensa oral)</h2>
+    <p class="hint">Cada botón ejecuta el ataque real contra tu implementación. En verde lo que el sistema bloquea; en ámbar las demostraciones educativas donde el ataque SÍ funciona (para justificar las contramedidas).</p>
+    <div class="row"><button class="btn" id="atk-all">Ejecutar todos</button></div></div>
+  <div class="grid3" id="atk-grid"></div>
+  <div class="card" id="atk-card" style="display:none"><h2 id="atk-title"></h2><div id="atk-badge"></div><pre class="out" id="atk-out"></pre></div>
+</section>
+
+<!-- ============ 5. MATEMÁTICA ============ -->
+<section id="math">
+  <div class="chat">
+    <div class="card"><h2>Generar primo seguro (p = 2q + 1)</h2>
+      <p class="hint">Criba con primos pequeños + Miller-Rabin (40 rondas). Máx. 512 bits.</p>
+      <div class="row"><label>Bits<input type="number" id="gp-bits" value="256" min="32" max="512" step="32"></label><button class="btn" id="gp-go">Generar</button></div>
+      <div id="gp-out"></div></div>
+    <div class="card"><h2>Test de primalidad Miller-Rabin</h2>
+      <p class="hint">Decimal o hexadecimal (0x…). Por defecto 2<sup>127</sup>−1 (primo de Mersenne). Error para compuestos ≤ 4<sup>-rondas</sup>.</p>
+      <label>Número<textarea id="ip-n" style="min-height:60px">170141183460469231731687303715884105727</textarea></label>
+      <div class="row" style="margin-top:8px"><label>Rondas<input type="number" id="ip-r" value="40" min="1" max="100"></label><button class="btn" id="ip-go">Comprobar</button></div>
+      <div id="ip-out"></div></div>
+  </div>
+  <div class="card"><h2>Exponenciación modular (cuadrados repetidos)</h2>
+    <p class="hint">Calcula b<sup>e</sup> mod m con nuestro algoritmo y lo contrasta con <code>pow()</code> de Python.</p>
+    <div class="row"><label>b<input id="me-b" value="2"></label><label>e<input id="me-e" value="1000003"></label><label>m<input id="me-m" value="1000000007"></label><button class="btn" id="me-go">Calcular</button></div>
+    <div id="me-out"></div></div>
+</section>
+
+<!-- ============ 6. VERIFICACIÓN ============ -->
+<section id="ver">
+  <div class="card"><h2>Autoprueba con vectores oficiales</h2>
+    <p class="hint">SHA-256 (FIPS 180-4), HMAC (RFC 4231), HKDF (RFC 5869), AES-256 (FIPS 197), AES-GCM (SP 800-38D), primos MODP y DH.</p>
+    <button class="btn" id="st-go">Ejecutar autoprueba</button><div id="st-badge"></div><pre class="out" id="st-out" style="display:none"></pre></div>
+  <div class="card"><h2>Benchmark rápido</h2>
+    <p class="hint">Tiempos de DH, generación de primos y AES-GCM/SHA-256 propios (compara con la librería de referencia si está instalada).</p>
+    <button class="btn" id="bn-go">Medir (≈ 10 s)</button><pre class="out" id="bn-out" style="display:none"></pre></div>
+</section>
+</main>
+<footer>Servidor local: solo escucha en 127.0.0.1. Las claves y secretos mostrados son de demostración y se generan en cada ejecución.</footer>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(path, body) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-Requested-With": "dhaes"},
+                               body: JSON.stringify(body || {})});
+  const j = await r.json();
+  if (j.error && !r.ok) throw new Error(j.error);
+  return j;
+}
+async function busy(btn, fn) {
+  const old = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>' + old;
+  try { return await fn(); } catch (e) { alert("Error: " + e.message); } finally { btn.disabled = false; btn.innerHTML = old; }
+}
+const alertBox = (cls, html) => `<div class="alert ${cls}">${html}</div>`;
+function colorize(txt) {
+  return esc(txt).split("\n").map(l => {
+    if (/RECHAZAD|DETECTAD|\[OK\]|=OK|iguales|True$/.test(l) && !/ACEPTAD/.test(l)) return '<span class="g">' + l + "</span>";
+    if (/ACEPTAD|FALLO|\[FALLO\]/.test(l)) return '<span class="r">' + l + "</span>";
+    if (/TUVO ÉXITO|SIN PSK|\[ATAQUE|====/.test(l)) return '<span class="y">' + l + "</span>";
+    return l;
+  }).join("\n");
+}
+const b64 = buf => { let s = ""; const a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+function download(name, data, type = "application/octet-stream") {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const readFile = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsArrayBuffer(f); });
+const readText = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(f); });
+
+/* ---- tabs / tema ---- */
+$("#tabs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll("#tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
+  document.querySelectorAll("main > section").forEach(s => s.classList.toggle("on", s.id === b.dataset.t));
+});
+$("#theme").onclick = () => {
+  const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light");
+  document.documentElement.dataset.theme = cur === "dark" ? "light" : "dark";
+};
+
+/* ---- 1. handshake ---- */
+$("#hs-go").onclick = e => busy(e.currentTarget, async () => {
+  const j = await api("/api/handshake", {group: $("#hs-group").value, psk_a: $("#hs-pa").value, psk_b: $("#hs-pb").value});
+  let h = '<div class="tl">';
+  j.steps.forEach((s, i) => {
+    const who = s.who === "alice" ? "ALICE" : s.who === "bob" ? "BOB" : "AMBOS";
+    h += `<div class="step" style="animation-delay:${i * 90}ms"><div class="who ${s.who}">${who}</div>
+      <div class="bubble ${s.ok ? s.who : "fail"}"><h3><span>${i + 1}. ${esc(s.title)}</span><small>${s.ms} ms</small></h3><div class="kv">
+      ${s.items.map(([k, v]) => `<span>${esc(k)}</span><span class="mono">${esc(v)}</span>`).join("")}</div>
+      ${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}</div></div>`;
+  });
+  h += "</div>";
+  h += j.ok ? alertBox("ok", `✔ Handshake completado en ${j.total_ms} ms. Canal AES-256-GCM listo (pestaña 2).`)
+            : alertBox("bad", "✘ El handshake falló: el canal NO se abrió.");
+  if (j.mitm_warning) h += alertBox("warn", "⚠ " + esc(j.mitm_warning));
+  $("#hs-out").innerHTML = h;
+  refreshChan(j.ok);
+});
+
+/* ---- 2. canal ---- */
+function refreshChan(ok) {
+  $("#chan-state").innerHTML = ok ? '<span class="badge ok">Sesión establecida</span>' : '<span class="badge warn">Sin sesión: ejecuta el handshake en la pestaña 1</span>';
+  ["alice", "bob"].forEach(w => $("#log-" + w).innerHTML = ""); $("#wire").innerHTML = ""; $("#inj-out").innerHTML = "";
+}
+function addMsg(who, text, mine, err) {
+  const l = $("#log-" + who); const d = document.createElement("div");
+  d.className = "msg" + (mine ? " mine" : ""); d.textContent = err ? "⚠ " + text : text; l.appendChild(d); l.scrollTop = l.scrollHeight;
+}
+async function send(from) {
+  const inp = $("#in-" + from), text = inp.value.trim(); if (!text) return;
+  const j = await api("/api/send", {from, text});
+  if (j.error) { $("#wire").innerHTML = alertBox("warn", esc(j.error)); return; }
+  inp.value = "";
+  const to = from === "alice" ? "bob" : "alice";
+  addMsg(from, text, true);
+  if (j.ok) addMsg(to, j.received, false); else addMsg(to, j.error, false, true);
+  $("#wire").innerHTML = `<div class="wire"><b>En el cable (lo que ve Mallory):</b><br>
+    <span class="c-h">${j.header}</span><span class="c-c">${j.ciphertext}</span><span class="c-t">${j.tag}</span>
+    <div class="legend">■ <span class="c-h">cabecera (versión, dirección, seq=${j.seq})</span> &nbsp;■ <span class="c-c">texto cifrado</span> &nbsp;■ <span class="c-t">etiqueta GCM</span> &nbsp;· ${j.bytes} bytes · nonce <span class="mono">${j.nonce}</span></div></div>`;
+}
+["alice", "bob"].forEach(w => {
+  $("#send-" + w).onclick = () => send(w).catch(e => alert(e.message));
+  $("#in-" + w).addEventListener("keydown", e => { if (e.key === "Enter") send(w).catch(x => alert(x.message)); });
+});
+document.querySelectorAll("[data-inj]").forEach(b => b.onclick = () => busy(b, async () => {
+  const j = await api("/api/inject", {kind: b.dataset.inj});
+  $("#inj-out").innerHTML = j.error ? alertBox("warn", esc(j.error))
+    : alertBox(j.ok ? "ok" : "bad", (j.ok ? "🛡 " : "🚨 ") + esc(j.result));
+}));
+
+/* ---- 3. archivos ---- */
+$("#kg-go").onclick = e => busy(e.currentTarget, async () => {
+  const j = await api("/api/keygen", {group: $("#kg-group").value});
+  $("#kg-pub").value = j.pub; $("#kg-key").value = j.key; $("#en-pub").value = j.pub; $("#de-key").value = j.key;
+});
+$("#kg-dl-pub").onclick = () => $("#kg-pub").value && download("destinatario.pub", $("#kg-pub").value, "application/json");
+$("#kg-dl-key").onclick = () => $("#kg-key").value && download("destinatario.key", $("#kg-key").value, "application/json");
+$("#en-pubfile").onchange = async e => { if (e.target.files[0]) $("#en-pub").value = await readText(e.target.files[0]); };
+$("#de-keyfile").onchange = async e => { if (e.target.files[0]) $("#de-key").value = await readText(e.target.files[0]); };
+$("#en-go").onclick = e => busy(e.currentTarget, async () => {
+  const f = $("#en-file").files[0]; if (!f || !$("#en-pub").value) return alert("Elige un archivo y una clave pública.");
+  const j = await api("/api/encrypt", {pub: $("#en-pub").value, data: b64(await readFile(f))});
+  if (j.error) { $("#en-out").innerHTML = alertBox("bad", esc(j.error)); return; }
+  download(f.name + ".enc", unb64(j.blob));
+  $("#en-out").innerHTML = alertBox("ok", `Cifrado: ${j.in} B → ${j.out} B en ${j.ms} ms<br><span class="mono">${esc(j.head)}</span>`);
+});
+$("#de-go").onclick = e => busy(e.currentTarget, async () => {
+  const f = $("#de-file").files[0]; if (!f || !$("#de-key").value) return alert("Elige un .enc y una clave privada.");
+  const j = await api("/api/decrypt", {key: $("#de-key").value, data: b64(await readFile(f)), tamper: $("#de-tamper").checked});
+  if (!j.ok) { $("#de-out").innerHTML = alertBox("bad", "🛡 " + esc(j.error)); return; }
+  download(f.name.replace(/\.enc$/, "") + ".descifrado", unb64(j.data));
+  $("#de-out").innerHTML = alertBox("ok", `Descifrado y verificado: ${j.in} B → ${j.out} B en ${j.ms} ms`);
+});
+
+/* ---- 4. ataques ---- */
+const ATK = [
+  ["tamper", "1 · Manipulación", "Cambia 1 bit del texto cifrado o de la etiqueta: GCM debe rechazarlo."],
+  ["replay", "2 · Replay / reorden / reflexión", "Reenvía, reordena o refleja registros: el nº de secuencia y la dirección lo impiden."],
+  ["invalid-key", "3 · Claves públicas inválidas", "A = 0, 1, p-1, p o fuera del subgrupo: la validación SP 800-56A las rechaza."],
+  ["mitm", "4a · MITM sin PSK", "Demostración: DH sin autenticar NO protege contra un atacante activo (el ataque funciona)."],
+  ["mitm-psk", "4b · MITM con PSK", "Con clave pre-compartida el Finished (HMAC) detecta al intermediario."],
+  ["dlog", "5 · Logaritmo discreto (40 bits)", "Baby-step Giant-step rompe un grupo de juguete en <1 s; MODP-2048 es inviable."],
+  ["nonce-reuse", "6 · Reutilización de nonce", "Demostración: repetir (clave, nonce) filtra P1 ⊕ P2. Por eso nonce = IV ⊕ seq."]
+];
+const atkRes = {};
+$("#atk-grid").innerHTML = ATK.map(([k, t, d]) => `<div class="card atk"><h2>${t}</h2><p>${d}</p><div id="ar-${k}"></div><button class="btn ghost" data-atk="${k}">Ejecutar</button></div>`).join("");
+async function runAtk(k, btn) {
+  const j = await api("/api/attack", {name: k}); atkRes[k] = j;
+  const title = ATK.find(a => a[0] === k)[1];
+  $("#ar-" + k).innerHTML = `<span class="badge ${j.ok ? "ok" : "bad"}">${j.ok ? "comportamiento esperado" : "FALLO"}</span>`;
+  $("#atk-card").style.display = ""; $("#atk-title").textContent = title;
+  $("#atk-badge").innerHTML = ""; $("#atk-out").innerHTML = colorize(j.output);
+  return j;
+}
+document.querySelectorAll("[data-atk]").forEach(b => b.onclick = () => busy(b, () => runAtk(b.dataset.atk)));
+$("#atk-all").onclick = e => busy(e.currentTarget, async () => {
+  let all = "", okAll = true;
+  for (const [k, t] of ATK) { const j = await runAtk(k); all += j.output + "\n"; okAll = okAll && j.ok; }
+  $("#atk-title").textContent = "Resultado de todos los ataques";
+  $("#atk-badge").innerHTML = `<span class="badge ${okAll ? "ok" : "bad"}">${okAll ? "7/7 comportamientos esperados" : "hay fallos"}</span>`;
+  $("#atk-out").innerHTML = colorize(all);
+});
+
+/* ---- 5. matemática ---- */
+$("#gp-go").onclick = e => busy(e.currentTarget, async () => {
+  const j = await api("/api/genprime", {bits: $("#gp-bits").value});
+  $("#gp-out").innerHTML = alertBox("ok", `p de ${j.bits} bits en ${j.seconds} s · q=(p-1)/2 primo: <b>${j.q_prime}</b><div class="mono" style="margin-top:6px">${j.p}</div>`);
+});
+$("#ip-go").onclick = e => busy(e.currentTarget, async () => {
+  const j = await api("/api/isprime", {n: $("#ip-n").value, rounds: $("#ip-r").value});
+  $("#ip-out").innerHTML = j.error ? alertBox("bad", esc(j.error))
+    : alertBox(j.prime ? "ok" : "warn", `${j.bits} bits → <b>${j.prime ? "probablemente primo" : "COMPUESTO"}</b> · error ${esc(j.error_bound)} · ${j.ms} ms`);
+});
+$("#me-go").onclick = e => busy(e.currentTarget, async () => {
+  const j = await api("/api/modexp", {b: $("#me-b").value, e: $("#me-e").value, m: $("#me-m").value});
+  $("#me-out").innerHTML = j.error ? alertBox("bad", esc(j.error))
+    : alertBox(j.check ? "ok" : "bad", `resultado: <span class="mono">${j.result}</span> · coincide con pow(): <b>${j.check}</b>`);
+});
+
+/* ---- 6. verificación ---- */
+$("#st-go").onclick = e => busy(e.currentTarget, async () => {
+  const j = await api("/api/selftest");
+  $("#st-badge").innerHTML = `<div style="margin-top:10px"><span class="badge ${j.ok ? "ok" : "bad"}">${j.ok ? "TODAS LAS PRUEBAS OK" : "HAY FALLOS"}</span></div>`;
+  $("#st-out").style.display = ""; $("#st-out").innerHTML = colorize(j.output);
+});
+$("#bn-go").onclick = e => busy(e.currentTarget, async () => {
+  const j = await api("/api/bench"); $("#bn-out").style.display = ""; $("#bn-out").textContent = j.output;
+});
+</script>
+</body>
+</html>
